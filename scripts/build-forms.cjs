@@ -128,7 +128,7 @@ const doc = new Document({
     footers: { default: new Footer({ children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       border: { top: { style: BorderStyle.SINGLE, size: 4, color: C.caramel, space: 6 } },
-      children: [run('Streets to Home  •  streetstohome.com  •  streetstohome@gmail.com  •  Instagram: @streetstohomeqatar', { size: 16, color: C.muted })],
+      children: [run('Streets to Home  •  streetstohome.com  •  hello@streetstohome.com  •  Instagram: @streetstohomeqatar', { size: 16, color: C.muted })],
     })] }) },
     children: [...top, ...render(form)],
   }],
