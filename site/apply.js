@@ -61,7 +61,10 @@ async function applyPage() {
   let f = qs.get('f');
   let animal = null;
   if (slug) {
-    try { animal = (await rpc('website_animals')).find((x) => x.slug === slug) || null; } catch { /* still let them apply */ }
+    let all = [];
+    try { all = await rpc('website_animals'); animal = all.find((x) => x.slug === slug) || null; } catch { /* still let them apply */ }
+    const mate = animal && animal.bonded_slug ? all.find((x) => x.slug === animal.bonded_slug) : null;
+    if (animal && mate) animal = { ...animal, name: `${animal.name} and ${mate.name}` };
     if (animal && !['cat', 'dog'].includes(f)) f = animal.species === 'cat' ? 'cat' : 'dog';
   }
   const form = window.STH_FORMS[f];

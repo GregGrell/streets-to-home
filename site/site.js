@@ -40,11 +40,16 @@ function goods(a) {
   return out.join('');
 }
 
-function card(a) {
+const bgStyle = (path) => (path ? ` style="--bg:url('${photo(path)}')"` : '');
+// Bonded partner, if they are also listed on the website
+const partnerOf = (a, list) => (a.bonded_slug ? list.find((x) => x.slug === a.bonded_slug) || null : null);
+
+function card(a, list = []) {
   const meta = [species(a.species), sexLabel(a.sex), age(a.age_months), a.breed].filter(Boolean).join(' · ');
   const img = a.photo_path ? `<img src="${photo(a.photo_path)}" alt="${esc(a.name)}" loading="lazy">` : `<div class="noimg">${esc(a.name[0] || '?')}</div>`;
+  const mate = partnerOf(a, list);
   return `<a class="card" href="animal.html?a=${encodeURIComponent(a.slug)}">
-    <div class="ph">${img}<span class="tag">${species(a.species)}</span></div>
+    <div class="ph${a.photo_path ? ' blurbg' : ''}"${bgStyle(a.photo_path)}>${img}<span class="tag">${species(a.species)}</span>${mate ? `<span class="pair-tag">♥ Bonded with ${esc(mate.name)}</span>` : ''}</div>
     <div class="body">
       <h3>${esc(a.name)}</h3>
       <span class="meta">${esc(meta)}</span>
@@ -93,9 +98,17 @@ async function home() {
   let sp = 'all';
   let band = 'all';
   const draw = () => {
-    const list = all.filter((a) => (sp === 'all' || a.species === sp) && (band === 'all' || ageBand(a.age_months) === band));
+    const shown = all.filter((a) => (sp === 'all' || a.species === sp) && (band === 'all' || ageBand(a.age_months) === band));
+    // keep bonded pairs side by side
+    const list = [];
+    for (const a of shown) {
+      if (list.includes(a)) continue;
+      list.push(a);
+      const mate = partnerOf(a, shown);
+      if (mate && !list.includes(mate)) list.push(mate);
+    }
     grid.innerHTML = list.length
-      ? list.map(card).join('')
+      ? list.map((a) => card(a, all)).join('')
       : `<div class="empty" style="grid-column:1/-1"><b>${all.length ? 'No one matches those filters' : 'Everyone has found a home, for now'}</b>${all.length ? 'Try another filter.' : 'New rescues arrive all the time. Get in touch and tell us what you are looking for.'}</div>`;
   };
   filters.addEventListener('click', (e) => {
@@ -114,7 +127,7 @@ async function home() {
     $('#n-cats').textContent = animals.filter((a) => a.species === 'cat').length;
     if (happy.length) {
       $('#happy').hidden = false;
-      tails.innerHTML = happy.map((a) => `<div class="tail">${a.photo_path ? `<img src="${photo(a.photo_path)}" alt="${esc(a.name)}" loading="lazy">` : `<div class="noimg">${esc(a.name[0])}</div>`}<b>${esc(a.name)}</b><span>${a.adopted_on ? 'Home since ' + new Date(a.adopted_on).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Home at last'}</span></div>`).join('');
+      tails.innerHTML = happy.map((a) => `<div class="tail">${a.photo_path ? `<div class="tph blurbg"${bgStyle(a.photo_path)}><img src="${photo(a.photo_path)}" alt="${esc(a.name)}" loading="lazy"></div>` : `<div class="noimg">${esc(a.name[0])}</div>`}<b>${esc(a.name)}</b><span>${a.adopted_on ? 'Home since ' + new Date(a.adopted_on).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Home at last'}</span></div>`).join('');
     }
   } catch {
     grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><b>We couldn\'t load our animals just now</b>Please refresh the page in a moment.</div>';
@@ -127,8 +140,10 @@ async function animalPage() {
   const slug = new URLSearchParams(location.search).get('a');
   const root = $('#animal');
   let a;
+  let all = [];
   try {
-    a = (await rpc('website_animals')).find((x) => x.slug === slug);
+    all = await rpc('website_animals');
+    a = all.find((x) => x.slug === slug);
   } catch { /* handled below */ }
   if (!a) {
     root.innerHTML = '<div class="empty" style="margin:40px 0"><b>This animal isn\'t listed any more</b>They may have found their home. <a href="./#adopt">See who\'s available</a>.</div>';
@@ -144,6 +159,8 @@ async function animalPage() {
   const big = (m) => (isVid(m)
     ? `<video id="mainimg" src="${photo(m.path)}" controls playsinline preload="metadata"></video>`
     : `<img id="mainimg" src="${photo(m.path)}" alt="${esc(a.name)}">`);
+  const mate = partnerOf(a, all);
+  const both = mate ? `${a.name} and ${mate.name}` : a.name;
   const facts = [
     ['Species', species(a.species)], ['Sex', sexLabel(a.sex) || 'Unknown'], ['Age', age(a.age_months) || 'Unknown'],
     ['Breed', a.breed || 'Mixed'], ['Neutered', a.neutered == null ? 'Ask us' : a.neutered ? 'Yes' : 'Not yet'],
@@ -151,7 +168,7 @@ async function animalPage() {
   root.innerHTML = `
     <div class="animal">
       <div class="gallery">
-        <div class="main" id="mainbox">${media[0] ? big(media[0]) : ''}</div>
+        <div class="main blurbg" id="mainbox"${bgStyle(media.find((m) => !isVid(m))?.path)}>${media[0] ? big(media[0]) : ''}</div>
         ${media.length > 1 ? `<div class="thumbs">${media.map((m, i) => `<button type="button" aria-pressed="${i === 0}" data-i="${i}" aria-label="${isVid(m) ? 'Video' : 'Photo'} ${i + 1}">${isVid(m) ? `<video src="${photo(m.path)}#t=0.5" muted playsinline preload="metadata"></video><span class="play" aria-hidden="true">▶</span>` : `<img src="${photo(m.path)}" alt="" loading="lazy">`}</button>`).join('')}</div>` : ''}
         ${before.length && pics.length ? `
           <div class="bn">
@@ -167,13 +184,17 @@ async function animalPage() {
       <div class="info">
         <h1>${esc(a.name)}</h1>
         <div class="goods" style="margin-top:12px">${goods(a)}</div>
+        ${mate ? `<a class="pair" href="animal.html?a=${encodeURIComponent(mate.slug)}">
+          <div class="pph${mate.photo_path ? ' blurbg' : ''}"${bgStyle(mate.photo_path)}>${mate.photo_path ? `<img src="${photo(mate.photo_path)}" alt="${esc(mate.name)}">` : ''}</div>
+          <div><b>♥ ${esc(a.name)} and ${esc(mate.name)} are a bonded pair</b><span>They're very attached to each other, so we'd like them to go home together.</span><span class="go">Meet ${esc(mate.name)} →</span></div>
+        </a>` : ''}
         <div class="facts">${facts.map(([k, v]) => `<div class="fact"><b>${k}</b><span>${esc(v)}</span></div>`).join('')}</div>
         ${a.public_bio ? `<div class="story"><h2>About ${esc(a.name)}</h2><p>${esc(a.public_bio)}</p></div>` : ''}
         ${a.intake_story ? `<div class="story"><h2>${esc(a.name)}'s story</h2><p>${esc(a.intake_story)}</p></div>` : ''}
         <div class="panel apply-cta" style="margin-top:24px">
-          <h3>Would you like to adopt ${esc(a.name)}?</h3>
+          <h3>Would you like to adopt ${esc(both)}?</h3>
           <p style="margin-bottom:14px">Fill in our ${a.species === 'cat' ? 'cat' : 'dog'} adoption form online. It takes about 15 minutes, and we'll be in touch to talk it through.</p>
-          <a class="btn" style="width:100%" href="apply.html?a=${encodeURIComponent(a.slug)}">Apply to adopt ${esc(a.name)}</a>
+          <a class="btn" style="width:100%" href="apply.html?a=${encodeURIComponent(a.slug)}">Apply to adopt ${esc(both)}</a>
         </div>
         <div class="panel" style="margin-top:16px" id="enquire">
           <h3>Just have a question?</h3>
@@ -193,11 +214,16 @@ async function animalPage() {
       </div>
     </div>`;
   root.querySelectorAll('.thumbs button').forEach((b) => b.addEventListener('click', () => {
-    $('#mainbox').innerHTML = big(media[+b.dataset.i]);
+    const m = media[+b.dataset.i];
+    $('#mainbox').innerHTML = big(m);
+    if (!isVid(m)) $('#mainbox').style.setProperty('--bg', `url('${photo(m.path)}')`);
     root.querySelectorAll('.thumbs button').forEach((x) => x.setAttribute('aria-pressed', x === b));
   }));
   const bn = $('#bn');
   if (bn) {
+    const nowImg = $('img', bn);
+    const fit = () => { if (nowImg.naturalWidth) bn.style.aspectRatio = `${nowImg.naturalWidth} / ${nowImg.naturalHeight}`; };
+    nowImg.complete ? fit() : nowImg.addEventListener('load', fit);
     const set = (pct) => { pct = Math.max(0, Math.min(100, pct)); $('.before', bn).style.clipPath = `inset(0 ${100 - pct}% 0 0)`; $('.handle', bn).style.left = pct + '%'; $('#bnr').value = pct; };
     $('#bnr').addEventListener('input', (e) => set(+e.target.value));
     const drag = (e) => { const r = bn.getBoundingClientRect(); set(((e.clientX - r.left) / r.width) * 100); };

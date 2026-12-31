@@ -127,6 +127,7 @@ export default function Records() {
                 <span className="t15">{a.name}{a.status === 'shelter' && kennel(a.kennel_id) ? <span className="t13"> · {kennel(a.kennel_id)}</span> : null}</span>
                 <span className="t13">{[a.species === 'dog' ? 'Dog' : 'Cat', a.breed, a.colour, ageText(a)].filter(Boolean).join(' · ')}</span>
                 {a.microchip && <span className="t13" style={{ fontVariantNumeric: 'tabular-nums' }}>Chip {a.microchip}</span>}
+                {a.bonded_with && animals.find((x) => x.id === a.bonded_with) && <span className="t13" style={{ color: '#A65A4C', fontWeight: 700 }}>♥ Bonded with {animals.find((x) => x.id === a.bonded_with)!.name}</span>}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 <span className="chip" style={{ background: s.bg, color: s.fg }}>{s.label}</span>

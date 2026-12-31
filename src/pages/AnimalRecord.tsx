@@ -37,6 +37,7 @@ export default function AnimalRecord() {
           {a.published && <span className="chip" style={{ background: 'var(--sage-tint)', color: 'var(--sage)', alignSelf: 'flex-start' }}>{STATUS[a.status]?.listable ? 'On website' : 'Ticked for website, hidden while ' + s.label.toLowerCase()}</span>}
         </div>
       </section>
+      <BondedPair a={a} />
       <div className="pills" role="tablist">
         {TABS.map(([k, l]) => <Pill key={k} on={tab === k} onClick={() => setTab(k)}>{l}</Pill>)}
       </div>
@@ -67,6 +68,62 @@ function TestSummary({ a }: { a: Row }) {
 }
 
 // ---------- Profile ----------
+/** Link two animals as a bonded pair: each record then shows the other, and the website lists them together. */
+export function setBond(a: Row, partnerId: string | null, animals: Row[]) {
+  const old = animals.find((x) => x.id === a.bonded_with);
+  if (old && old.bonded_with === a.id) update('animals', { id: old.id }, { bonded_with: null });
+  if (partnerId) {
+    const p = animals.find((x) => x.id === partnerId);
+    const theirOld = p && animals.find((x) => x.id === p.bonded_with && x.id !== a.id);
+    if (theirOld && theirOld.bonded_with === partnerId) update('animals', { id: theirOld.id }, { bonded_with: null });
+    update('animals', { id: partnerId }, { bonded_with: a.id });
+  }
+  update('animals', { id: a.id }, { bonded_with: partnerId });
+}
+
+function BondedPair({ a }: { a: Row }) {
+  const animals = useTable('animals');
+  const [picking, setPicking] = useState(false);
+  if (!('bonded_with' in a)) return null; // database not updated yet
+  const mate = animals.find((x) => x.id === a.bonded_with);
+  if (mate) {
+    const ms = STATUS[mate.status] ?? STATUS.other;
+    return (
+      <section className="card" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, border: '2px solid var(--rose, #D28D7E)' }}>
+        <Link to={`/records/${mate.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}>
+          <Avatar a={mate} size={56} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <span className="t13" style={{ fontWeight: 700, color: 'var(--rose-ink, #A65A4C)' }}>♥ Bonded pair</span>
+            <span className="t15">{mate.name}</span>
+            <span className="t13">{ms.label} · tap to open</span>
+          </div>
+        </Link>
+        <button className="btn link sm" onClick={() => { setBond(a, null, animals); toast(`${a.name} and ${mate.name} unlinked`); }}>Unlink</button>
+      </section>
+    );
+  }
+  const others = animals.filter((x) => x.id !== a.id && !['adopted', 'deceased', 'transferred'].includes(x.status)).sort((x, y) => (x.species === a.species ? 0 : 1) - (y.species === a.species ? 0 : 1) || x.name.localeCompare(y.name));
+  if (!picking) return <button className="btn link sm" style={{ alignSelf: 'flex-start' }} onClick={() => setPicking(true)}>♥ Link a bonded partner</button>;
+  return (
+    <section className="card">
+      <label className="field">
+        <span>Bonded with</span>
+        <select className="input" defaultValue="" onChange={(e) => {
+          const id = e.target.value; if (!id) return;
+          const p = animals.find((x) => x.id === id);
+          setBond(a, id, animals); setPicking(false);
+          toast(`${a.name} and ${p?.name} are now a bonded pair`);
+        }}>
+          <option value="">Choose an animal…</option>
+          {others.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.species === 'cat' ? 'cat' : 'dog'}{x.bonded_with ? ', already paired' : ''})</option>)}
+        </select>
+      </label>
+      <span className="note">Each record will show the other, and on the website they appear side by side with one "Apply to adopt both" button.</span>
+      <button className="btn link sm" style={{ alignSelf: 'flex-start' }} onClick={() => setPicking(false)}>Cancel</button>
+    </section>
+  );
+}
+
 function Profile({ a }: { a: Row }) {
   const animals = useTable('animals');
   const blank = () => ({
