@@ -193,7 +193,7 @@ async function animalPage() {
         ${a.intake_story ? `<div class="story"><h2>${esc(a.name)}'s story</h2><p>${esc(a.intake_story)}</p></div>` : ''}
         <div class="panel apply-cta" style="margin-top:24px">
           <h3>Would you like to adopt ${esc(both)}?</h3>
-          <p style="margin-bottom:14px">Fill in our ${a.species === 'cat' ? 'cat' : 'dog'} adoption form online. It takes about 15 minutes, and we'll be in touch to talk it through.</p>
+          <p style="margin-bottom:14px">Fill in our adoption form online. It takes about 15 minutes, and we'll be in touch to talk it through.</p>
           <a class="btn" style="width:100%" href="apply.html?a=${encodeURIComponent(a.slug)}">Apply to adopt ${esc(both)}</a>
         </div>
         <div class="panel" style="margin-top:16px" id="enquire">

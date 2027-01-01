@@ -258,3 +258,7 @@ fieldset.q legend { font-weight: 600; font-size: 15px; padding: 0; margin-bottom
 .pair b { display: block; color: var(--espresso); font-size: 18px; }
 .pair span { font-size: 14px; color: var(--muted); }
 .pair .go { color: var(--clay); font-weight: 700; margin-top: 4px; display: block; }
+
+.apply-head .tagline { font-family: 'Dancing Script', cursive; font-size: 22px; color: var(--clay); margin-top: 4px; }
+.q-info { background: var(--sand); border-radius: 12px; padding: 14px 16px; line-height: 1.55; }
+.thanks .signoff { font-family: 'Dancing Script', cursive; font-size: 24px; color: var(--clay); }

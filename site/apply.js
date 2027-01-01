@@ -1,4 +1,4 @@
-// Online adoption application (apply.html?f=cat|dog&a=<animal slug>).
+// Online adoption application (apply.html, optional ?f=cat|dog to preselect, ?a=<animal slug> for a specific animal).
 // Questions come from forms.js. Uses API, KEY, rpc, photo, esc and $ from site.js.
 const SUBMIT_URL = `${API}/functions/v1/adoption-application`;
 
@@ -9,7 +9,7 @@ const store = {
 };
 
 const flat = (form) => form.sections.flatMap((s) => s.items.flatMap((it) => (it.t === 'pair' ? [it.a, it.b] : [it])));
-const isQ = (it) => !['sub', 'sign'].includes(it.t);
+const isQ = (it) => !['sub', 'sign', 'info'].includes(it.t);
 
 function fieldHtml(it) {
   const id = `q_${it.k}`;
@@ -18,6 +18,7 @@ function fieldHtml(it) {
   const desc = it.hint ? ` aria-describedby="${id}_h"` : '';
   if (it.t === 'sub') return `<h3 class="q-sub">${esc(it.q)}</h3>`;
   if (it.t === 'sign') return '';
+  if (it.t === 'info') return `<p class="q-info">${esc(it.q)}</p>`;
   if (it.t === 'consent') {
     return `<label class="consent" data-k="${it.k}"><input type="checkbox" name="${it.k}" value="Yes"${it.req ? ' required' : ''}><span>${esc(it.q)}</span></label>`;
   }
@@ -41,19 +42,6 @@ function itemHtml(it) {
   return fieldHtml(it);
 }
 
-function chooser(root) {
-  root.innerHTML = `
-    <div class="apply-head">
-      <h1>Adoption <span class="script">application</span></h1>
-      <p>Which kind of animal would you like to adopt? The form takes about 15 minutes and saves as you go.</p>
-    </div>
-    <div class="choose">
-      <a class="choice" href="apply.html?f=cat"><span class="em" aria-hidden="true">🐈</span><b>Adopt a cat</b><span>Cat adoption application</span></a>
-      <a class="choice" href="apply.html?f=dog"><span class="em" aria-hidden="true">🐕</span><b>Adopt a dog</b><span>Dog adoption application</span></a>
-    </div>
-    <p class="small" style="margin:18px 0 64px">Prefer paper? Download the <a href="forms/streets-to-home-cat-adoption-form.docx">cat form</a> or the <a href="forms/streets-to-home-dog-adoption-form.docx">dog form</a> (Word).</p>`;
-}
-
 async function applyPage() {
   const root = $('#apply');
   const qs = new URLSearchParams(location.search);
@@ -67,8 +55,7 @@ async function applyPage() {
     if (animal && mate) animal = { ...animal, name: `${animal.name} and ${mate.name}` };
     if (animal && !['cat', 'dog'].includes(f)) f = animal.species === 'cat' ? 'cat' : 'dog';
   }
-  const form = window.STH_FORMS[f];
-  if (!form) return chooser(root);
+  const form = window.STH_FORMS.adopt;
 
   document.title = `${form.title} · Streets to Home`;
   const items = flat(form).filter(isQ);
@@ -76,10 +63,11 @@ async function applyPage() {
 
   root.innerHTML = `
     <div class="apply-head">
-      <h1>${form.pet === 'cat' ? 'Cat' : 'Dog'} adoption <span class="script">application</span></h1>
+      <h1>Adoption <span class="script">application</span></h1>
+      <p class="tagline">${esc(form.tagline)}</p>
       ${animal ? `<div class="for-animal">${animal.photo_path ? `<img src="${photo(animal.photo_path)}" alt="">` : ''}<div><b>Applying for ${esc(animal.name)}</b><a href="animal.html?a=${encodeURIComponent(animal.slug)}">See ${esc(animal.name)}'s page</a></div></div>` : ''}
-      <div class="intro">${form.intro.map((p) => `<p>${esc(p)}</p>`).join('')}<p class="small">Questions marked <span class="req">*</span> are required. Your answers save on this device as you go, so you can come back to finish. Applying doesn't guarantee adoption; we may call you to talk it through or arrange a home visit.</p></div>
-      <p class="small">Applying for a ${form.pet === 'cat' ? 'dog' : 'cat'} instead? <a href="apply.html?f=${form.pet === 'cat' ? 'dog' : 'cat'}">Switch form</a> · Prefer paper? <a href="forms/streets-to-home-${form.id}-adoption-form.docx">Download the Word form</a></p>
+      <div class="intro">${form.intro.map((p) => `<p>${esc(p)}</p>`).join('')}<p class="small">Questions marked <span class="req">*</span> are required. Your answers save on this device as you go, so you can come back to finish.</p></div>
+      <p class="small">Prefer to fill it in offline? <a href="${form.pdf}" download>Download the PDF form</a>, type your answers into it and email it to <a href="mailto:hello@streetstohome.com">hello@streetstohome.com</a>.</p>
     </div>
     <div class="progress" aria-hidden="true"><div class="bar"><i></i></div><span></span></div>
     <form id="app-form" class="app-form" novalidate>
@@ -94,6 +82,7 @@ async function applyPage() {
 
   const el = $('#app-form');
   if (animal) { const n = el.elements.namedItem('animal_name'); if (n) n.value = animal.name; }
+  if (f === 'cat' || f === 'dog') { const r = el.querySelector(`input[name="interested_in"][value="${f === 'cat' ? 'Cat' : 'Dog'}"]`); if (r) r.checked = true; }
 
   // restore draft
   const draft = store.get(draftKey);
@@ -164,6 +153,7 @@ async function applyPage() {
         if (a) list.push({ s: `${i + 1}. ${s.title}`, q: it.q.replace(/:$/, ''), a });
       }
     });
+    const pet = v.interested_in === 'Cat' ? 'cat' : v.interested_in === 'Dog' ? 'dog' : 'cat or dog';
     btn.disabled = true;
     btn.textContent = 'Sending…';
     out.innerHTML = '';
@@ -171,7 +161,7 @@ async function applyPage() {
       const r = await fetch(SUBMIT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: KEY },
-        body: JSON.stringify({ form: form.id, animal_slug: animal?.slug ?? null, answers: v, items: list }),
+        body: JSON.stringify({ form: pet === 'cat or dog' ? 'any' : pet, animal_slug: animal?.slug ?? null, answers: v, items: list }),
       });
       const res = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(res.error || 'Something went wrong. Please try again.');
@@ -182,8 +172,10 @@ async function applyPage() {
         <div class="panel thanks">
           <img src="logo.png" alt="" width="96" height="96">
           <h1>Thank you${first ? `, ${esc(first)}` : ''}!</h1>
-          <p>Thank you for your interest in adopting ${about ? `<b>${about}</b>` : `a rescue ${form.pet}`}. We've received your form${res.emailed ? ` and sent a copy to <b>${esc(v.email)}</b>` : ''}.</p>
-          <p>${about ? `One of our team will be in touch soon to tell you more about ${about} and answer any questions.` : `One of our team will be in touch soon to talk about which of our ${form.pet}s might suit you.`} There's no commitment at this stage.</p>
+          <p>Thank you for your interest in adopting ${about ? `<b>${about}</b>` : `a rescue ${pet}`}. We've received your application${res.emailed ? ` and sent a copy to <b>${esc(v.email)}</b>` : ''}.</p>
+          <p>${esc(form.thanks)}</p>
+          <p>Next, we'll be in touch about the video home check and to talk things through.</p>
+          <p class="signoff">${esc(form.signoff)}</p>
           <a class="btn ghost" href="./#adopt">Back to our animals</a>
         </div>`;
       window.scrollTo({ top: 0 });
