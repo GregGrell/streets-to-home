@@ -2,7 +2,7 @@
 // saves it as an enquiry (status "Form back"), emails the team and sends the applicant a thank-you.
 //
 // Secrets: RESEND_API_KEY, NOTIFY_TO (optional, comma-separated team addresses; defaults to caroline@grzk.com),
-//          MAIL_FROM (e.g. "Streets to Home <hello@streetstohome.com>"), REPLY_TO (optional; defaults to the first NOTIFY_TO)
+//          MAIL_FROM (e.g. "Streets to Home <hello@streetstohome.com>"), REPLY_TO (optional; defaults to hello@streetstohome.com)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ALLOWED = ['https://streetstohome.com', 'https://www.streetstohome.com', 'https://greggrell.github.io'];
@@ -65,7 +65,8 @@ Deno.serve(async (req) => {
     return reply(400, { error: 'Bad request' });
   }
 
-  const form = body?.form === 'cat' || body?.form === 'dog' ? body.form : null;
+  // 'any' = the single cat & dog form with "Either" ticked
+  const form = ['cat', 'dog', 'any'].includes(body?.form) ? body.form : null;
   const a = body?.answers && typeof body.answers === 'object' ? body.answers : null;
   if (!form || !a) return reply(400, { error: 'Bad request' });
   const items: Item[] = Array.isArray(body.items)
@@ -96,7 +97,8 @@ Deno.serve(async (req) => {
     animal = data;
   }
   const wanted = animal?.name || str(a.animal_name, 120);
-  const pet = form === 'cat' ? 'cat' : 'dog';
+  const pet = form === 'cat' ? 'cat' : form === 'dog' ? 'dog' : 'cat or dog';
+  const pets = form === 'cat' ? 'cats' : form === 'dog' ? 'dogs' : 'cats and dogs';
   const now = new Date().toISOString();
 
   const { data: row, error } = await db.from('enquiries').insert({
@@ -118,7 +120,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('RESEND_API_KEY');
   const to = (Deno.env.get('NOTIFY_TO') || 'caroline@grzk.com').split(',').map((s) => s.trim()).filter(Boolean);
   const from = Deno.env.get('MAIL_FROM') || 'Streets to Home <hello@streetstohome.com>';
-  const replyTo = Deno.env.get('REPLY_TO') || to[0];
+  const replyTo = Deno.env.get('REPLY_TO') || 'hello@streetstohome.com';
   let emailed = false;
   if (key && to.length) {
     const first = fullName.split(' ')[0];
@@ -145,7 +147,7 @@ Deno.serve(async (req) => {
         <p style="margin:0 0 12px;line-height:1.55">Thank you so much for your interest in adopting ${wanted ? `<b>${about}</b>` : about} from Streets to Home. We've received your form, and it's lovely to hear from you.</p>
         <p style="margin:0 0 12px;line-height:1.55">${wanted
           ? `One of our team will be in touch soon to say hello, tell you more about ${about}, and answer any questions you have.`
-          : `One of our team will be in touch soon to say hello and talk about which of our ${pet}s might be a good fit for you and your home.`}</p>
+          : `One of our team will be in touch soon to say hello and talk about which of our ${pets} might be a good fit for you and your home.`}</p>
         <p style="margin:0 0 12px;line-height:1.55">There's no commitment at this stage. If you think of anything else you'd like us to know, just reply to this email.</p>
         <p style="margin:0 0 4px;line-height:1.55">With thanks,<br><b>The Streets to Home team</b></p>
         <h2 style="margin:28px 0 0;font-size:15px;color:#6B5B4D">A copy of your answers</h2>
